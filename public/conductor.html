@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Conductor</title>
+    <style>
+        body { background: #111; color: #0ff; font-family: 'Courier New', monospace; text-align: center; overflow: hidden; }
+        #controls { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10; background: rgba(0,0,0,0.8); padding: 20px; border: 1px solid #0ff; }
+        input { background: #000; border: 1px solid #0ff; color: #fff; padding: 10px; width: 300px; font-family: inherit; }
+        button { background: #0ff; color: #000; border: none; padding: 10px 20px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #fff; }
+        #qr-canvas { margin-top: 20px; border: 5px solid #0ff; }
+        #video-container { position: fixed; bottom: 20px; right: 20px; width: 200px; opacity: 0.5; transform: scaleX(-1); border: 1px solid #333; }
+        #now-playing { margin-top: 10px; color: #f0f; font-size: 14px; }
+        
+        .panel-hidden { display: none; }
+    </style>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+</head>
+<body>
+
+    <div id="controls">
+        <h1>GEMINI CONDUCTOR</h1>
+        
+        <div id="setup-panel">
+            <p>Scan to Join as Speaker:</p>
+            <canvas id="qr-canvas"></canvas>
+            <br><br>
+            <button onclick="startPerformance()">START PERFORMANCE</button>
+        </div>
+
+        <div id="live-panel" class="panel-hidden">
+            <input type="text" id="vibe-input" placeholder="e.g. 'Make it sounds like a chase scene'">
+            <button onclick="sendVibe()">ASK AI DJ</button>
+            <div id="now-playing">CURRENT VIBE: WAITING...</div>
+        </div>
+    </div>
+
+    <div id="video-container">
+        <video id="webcam" autoplay playsinline></video>
+    </div>
+
+    <script>
+        const socket = io();
+        const speakerUrl = window.location.href.replace('conductor.html', 'speaker.html');
+        
+        // Generate QR
+        QRCode.toCanvas(document.getElementById('qr-canvas'), speakerUrl, { width: 200, color: { dark: '#00ffff', light: '#000000' } });
+
+        function startPerformance() {
+            document.getElementById('setup-panel').classList.add('panel-hidden');
+            document.getElementById('live-panel').classList.remove('panel-hidden');
+            initHands();
+        }
+
+        // --- GEMINI INTERACTION ---
+        function sendVibe() {
+            const text = document.getElementById('vibe-input').value;
+            if(!text) return;
+            document.getElementById('now-playing').innerText = "AI IS THINKING...";
+            socket.emit('conductor-prompt', text);
+            document.getElementById('vibe-input').value = "";
+        }
+
+        socket.on('change-track', (data) => {
+            document.getElementById('now-playing').innerText = `PLAYING: ${data.name.toUpperCase()} (${data.reason})`;
+        });
+
+        // --- HAND TRACKING ---
+        function initHands() {
+            const video = document.getElementById('webcam');
+            const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+            hands.setOptions({ maxNumHands: 2, minDetectionConfidence: 0.5 });
+
+            hands.onResults(results => {
+                if (results.multiHandLandmarks) {
+                    let volL = 0, volR = 0;
+                    for (const landmarks of results.multiHandLandmarks) {
+                        const index = landmarks[8];
+                        const height = Math.max(0, Math.min(1, 1 - index.y)); // 0(bottom) to 1(top)
+                        if (index.x < 0.5) volL = height; // Left side of screen
+                        else volR = height; // Right side
+                    }
+                    socket.emit('conductor-gesture', { left: volL, right: volR });
+                }
+            });
+
+            const camera = new Camera(video, {
+                onFrame: async () => { await hands.send({image: video}); },
+                width: 320, height: 240
+            });
+            camera.start();
+        }
+    </script>
+</body>
+</html>

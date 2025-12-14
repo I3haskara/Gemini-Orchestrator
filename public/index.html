@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Chrono-Conductor</title>
+    <style>
+        body { margin: 0; background: #000; color: #fff; font-family: 'Courier New', monospace; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        
+        .card { background: rgba(20,20,20,0.9); border: 2px solid #fff; padding: 40px; width: 400px; text-align: center; border-radius: 20px; box-shadow: 0 0 50px rgba(255,255,255,0.1); transition: 0.3s; }
+        
+        h1 { margin-bottom: 5px; letter-spacing: 5px; }
+        p { color: #888; margin-bottom: 30px; font-size: 12px; }
+
+        /* THEME SELECTOR */
+        .theme-grid { display: flex; gap: 10px; margin-bottom: 20px; }
+        .theme-btn { flex: 1; padding: 15px; border: 1px solid #444; background: #111; color: #888; cursor: pointer; border-radius: 10px; transition: 0.2s; }
+        .theme-btn:hover { border-color: #fff; color: #fff; }
+        .selected { border-color: #00ff88 !important; color: #00ff88 !important; background: #002211; box-shadow: 0 0 15px #00ff88; }
+
+        /* CAMERA */
+        #cam-preview { width: 100%; height: 250px; background: #000; margin-bottom: 20px; border-radius: 10px; overflow: hidden; position: relative; border: 2px dashed #444; }
+        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+        
+        /* ACTION BTN */
+        .main-btn { width: 100%; padding: 15px; background: #fff; color: #000; border: none; font-weight: bold; cursor: pointer; font-size: 16px; border-radius: 5px; }
+        .main-btn:hover { background: #ccc; }
+
+        /* NAV */
+        .hidden { display: none; }
+    </style>
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+
+    <div id="step-1" class="card">
+        <h1>MAESTRO</h1>
+        <p>INITIALIZE CHRONO-LINK</p>
+        
+        <input type="text" id="username" placeholder="ENTER CODENAME" style="width: 90%; padding: 10px; background: #222; border: 1px solid #444; color: white; text-align: center; margin-bottom: 20px;">
+
+        <div class="theme-grid">
+            <button class="theme-btn" onclick="selectTheme('steampunk', this)">⚙️ STEAMPUNK</button>
+            <button class="theme-btn" onclick="selectTheme('retro', this)">💾 RETRO 80s</button>
+            <button class="theme-btn" onclick="selectTheme('fantasy', this)">🐉 FANTASY</button>
+        </div>
+
+        <button class="main-btn" onclick="goToStep2()">NEXT: PASSPORT PHOTO >></button>
+    </div>
+
+    <div id="step-2" class="card hidden">
+        <h1>IDENTITY</h1>
+        <p>ALIGN FACE FOR NEURAL SCAN</p>
+
+        <div id="cam-preview">
+            <video id="webcam" autoplay playsinline></video>
+        </div>
+        
+        <button class="main-btn" onclick="takePhoto()">SNAP & ENTER WORLD</button>
+    </div>
+
+    <script>
+        let selectedTheme = null;
+        const socket = io();
+
+        function selectTheme(theme, btn) {
+            selectedTheme = theme;
+            document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            
+            // Visual Flair
+            if(theme === 'steampunk') document.body.style.background = '#2a1a0a';
+            if(theme === 'retro') document.body.style.background = '#1a0a2a';
+            if(theme === 'fantasy') document.body.style.background = '#0a2a0a';
+        }
+
+        function goToStep2() {
+            if(!selectedTheme) return alert("SELECT A TIMELINE!");
+            document.getElementById('step-1').classList.add('hidden');
+            document.getElementById('step-2').classList.remove('hidden');
+            startCamera();
+        }
+
+        function startCamera() {
+            navigator.mediaDevices.getUserMedia({ video: true }).then(stream => {
+                document.getElementById('webcam').srcObject = stream;
+            });
+        }
+
+        function takePhoto() {
+            const video = document.getElementById('webcam');
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0);
+            
+            // Save State
+            const userData = {
+                name: document.getElementById('username').value || "Unknown",
+                theme: selectedTheme,
+                photo: canvas.toDataURL('image/png')
+            };
+            
+            localStorage.setItem('maestroData', JSON.stringify(userData));
+            
+            // Redirect to Game
+            window.location.href = 'game.html';
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Speaker Unit</title>
+    <style>
+        body { background: #000; color: white; font-family: 'Courier New', monospace; text-align: center; display: flex; flex-direction: column; justify-content: center; height: 100vh; margin: 0; }
+        
+        .btn-side { 
+            padding: 40px; margin: 20px; font-size: 24px; border: 2px solid #fff; border-radius: 15px; 
+            background: #222; color: #fff; cursor: pointer; font-weight: bold; width: 80%; align-self: center;
+        }
+        
+        #visualizer { 
+            width: 150px; height: 150px; background: radial-gradient(circle, #0f0 0%, #000 70%); 
+            border-radius: 50%; margin: 20px auto; opacity: 0.2; transition: transform 0.1s, opacity 0.1s; 
+        }
+
+        #status { margin-top: 20px; font-size: 14px; color: #888; }
+        
+        .active-left { background: #002200; border-color: #0f0; color: #0f0; }
+        .active-right { background: #000022; border-color: #0ff; color: #0ff; }
+    </style>
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+
+    <div id="setup-screen">
+        <h1>CHOOSE POSITION</h1>
+        <button class="btn-side" onclick="join('left')">📢 LEFT SPEAKER</button>
+        <button class="btn-side" onclick="join('right')">📢 RIGHT SPEAKER</button>
+    </div>
+
+    <div id="active-screen" style="display:none;">
+        <h1 id="role-text">LEFT SPEAKER</h1>
+        <div id="visualizer"></div>
+        <div id="status">WAITING FOR CONDUCTOR...</div>
+        <div id="vol-debug" style="font-size: 20px; margin-top: 10px;">VOL: 0%</div>
+    </div>
+
+    <script>
+        const socket = io();
+        let mySide = null;
+        
+        // --- EPIC DEMO TRACK (Copyright Free) ---
+        // This ensures the phone ALWAYS has audio ready.
+        const audio = new Audio('/music.mp3');
+        audio.loop = true;
+        audio.volume = 0; // Start silent until hands go up
+
+        function join(side) {
+            mySide = side;
+            
+            // 1. UI Switch
+            document.getElementById('setup-screen').style.display = 'none';
+            document.getElementById('active-screen').style.display = 'block';
+            document.getElementById('role-text').innerText = side.toUpperCase() + " SPEAKER";
+            document.body.className = side === 'left' ? 'active-left' : 'active-right';
+
+            // 2. UNLOCK AUDIO (Crucial for mobile!)
+            // We play silence instantly so the browser lets us play loud later.
+            audio.play().then(() => {
+                audio.pause();
+                document.getElementById('status').innerText = "AUDIO READY. STANDBY.";
+            }).catch(e => alert("Please interact with screen to enable audio!"));
+        }
+
+        // --- SOCKET EVENTS ---
+
+        // 1. VOLUME CONTROL
+        socket.on('update-volume', (data) => {
+            if (!mySide) return;
+            
+            // Map Left hand to Left Speaker, Right to Right
+            const targetVol = mySide === 'left' ? data.left : data.right;
+            
+            // Smooth volume fade
+            audio.volume = targetVol;
+            
+            // Visual Feedback on Phone
+            const viz = document.getElementById('visualizer');
+            viz.style.opacity = 0.2 + targetVol; // Glow brighter
+            viz.style.transform = `scale(${1 + targetVol})`; // Pulse bigger
+            
+            document.getElementById('vol-debug').innerText = `VOL: ${(targetVol * 100).toFixed(0)}%`;
+        });
+
+        // 2. PLAY / PAUSE
+        socket.on('update-state', (state) => {
+            document.getElementById('status').innerText = "CONDUCTOR: " + state.toUpperCase();
+            if(state === 'play') audio.play();
+            if(state === 'pause') audio.pause();
+        });
+
+    </script>
+</body>
+</html>
